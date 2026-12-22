@@ -12,7 +12,7 @@ services:
       org.springframework.boot.service-connection: postgres
 
   ollama:
-    image: ollama/ollama:0.40.17
+    image: ollama/ollama:0.40.24
     ports:
       - "11434:11434"
     volumes:
