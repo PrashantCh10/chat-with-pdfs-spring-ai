@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chat with your PDFs</title>
+<style>
+  :root { --bg:#0E1117; --card:#171B24; --edge:#2A3140; --fg:#E8EAF0; --muted:#8A90A2; --brand:#2F6BFF; --green:#1FB37A; --red:#E5484D; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width:760px; margin:0 auto; padding:32px 16px 64px; }
+  h1 { font-size:28px; margin:0 0 4px; } .sub { color:var(--muted); margin:0 0 24px; }
+  .card { background:var(--card); border:1px solid var(--edge); border-radius:14px; padding:18px; margin-bottom:16px; }
+  h2 { font-size:15px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); margin:0 0 12px; }
+  .row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+  select { flex:0 1 210px; }
+  input[type=text] { flex:1; }
+  input[type=text], select { min-width:0; background:var(--bg); color:var(--fg); border:1px solid var(--edge); border-radius:10px; padding:11px 12px; font:inherit; }
+  button, .pick { background:var(--brand); color:#fff; border:0; border-radius:10px; padding:11px 16px; font:inherit; font-weight:600; cursor:pointer; }
+  button:disabled { opacity:.5; cursor:wait; }
+  .pick input { display:none; }
+  .files { list-style:none; padding:0; margin:12px 0 0; }
+  .files li { display:flex; justify-content:space-between; padding:8px 0; border-top:1px solid var(--edge); }
+  .files button { background:transparent; color:var(--muted); padding:0 4px; font-weight:400; }
+  .msg { color:var(--muted); margin-top:10px; min-height:1.5em; } .msg.err { color:var(--red); }
+  .answer { font-size:18px; white-space:pre-wrap; }
+  .chips { margin-top:12px; display:flex; gap:8px; flex-wrap:wrap; }
+  .chip { background:#0F2A1F; color:var(--green); border:1px solid var(--green); border-radius:999px; padding:3px 10px; font-size:14px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Chat with your PDFs</h1>
+  <p class="sub">Spring AI · runs on your laptop · every answer shows its page</p>
+
+  <section class="card">
+    <h2>1. Upload PDFs</h2>
+    <div class="row">
+      <label class="pick">Choose a PDF<input id="file" type="file" accept="application/pdf"></label>
+    </div>
+    <div id="upmsg" class="msg"></div>
+    <ul id="files" class="files"></ul>
+  </section>
+
+  <section class="card">
+    <h2>2. Ask a question</h2>
+    <form id="ask" class="row">
+      <input id="q" type="text" placeholder="My machine shows E04. What should I do?" autocomplete="off">
+      <select id="only"><option value="">All documents</option></select>
+      <button id="go">Ask</button>
+    </form>
+  </section>
+
+  <section class="card" id="result" hidden>
+    <div id="answer" class="answer"></div>
+    <div id="chips" class="chips"></div>
+  </section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+
+async function loadFiles() {
+  const files = await (await fetch('/documents')).json();
+  $('files').innerHTML = '';
+  $('only').innerHTML = '<option value="">All documents</option>';
+  for (const f of files) {
+    const li = document.createElement('li');
+    li.textContent = f;
+    const del = document.createElement('button');
+    del.textContent = 'remove';
+    del.onclick = async () => { await fetch('/documents/' + encodeURIComponent(f), { method: 'DELETE' }); loadFiles(); };
+    li.append(del);
+    $('files').append(li);
+    $('only').append(new Option('Only ' + f, f));
+  }
+}
+
+$('file').onchange = async e => {
+  const f = e.target.files[0];
+  if (!f) return;
+  $('upmsg').className = 'msg';
+  $('upmsg').textContent = 'Reading ' + f.name + ' ...';
+  const body = new FormData();
+  body.append('file', f);
+  const r = await fetch('/documents', { method: 'POST', body });
+  if (r.ok) {
+    const d = await r.json();
+    $('upmsg').textContent = `${d.file}: ${d.pages} pages → ${d.chunks} chunks`;
+  } else {
+    $('upmsg').className = 'msg err';
+    $('upmsg').textContent = await r.text();
+  }
+  e.target.value = '';
+  loadFiles();
+};
+
+$('ask').onsubmit = async e => {
+  e.preventDefault();
+  const q = $('q').value.trim() || $('q').placeholder;
+  $('go').disabled = true;
+  const params = new URLSearchParams({ question: q });
+  if ($('only').value) params.set('file', $('only').value);
+  try {
+    const d = await (await fetch('/ask?' + params)).json();
+    $('answer').textContent = d.answer;
+    $('chips').innerHTML = '';
+    for (const s of d.sources) {
+      const c = document.createElement('span');
+      c.className = 'chip';
+      c.textContent = `${s.file} · page ${s.page}`;
+      $('chips').append(c);
+    }
+    $('result').hidden = false;
+  } finally {
+    $('go').disabled = false;
+  }
+};
+
+loadFiles();
+</script>
+</body>
+</html>

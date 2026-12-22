@@ -1,0 +1,22 @@
+# Started automatically by Spring Boot when the app starts (spring-boot-docker-compose).
+services:
+  pgvector:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_DB: rag
+      POSTGRES_USER: rag
+      POSTGRES_PASSWORD: rag          # local demo only - never reuse this password
+    ports:
+      - "5432:5432"
+    labels:
+      org.springframework.boot.service-connection: postgres
+
+  ollama:
+    image: ollama/ollama:0.40.17
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama:/root/.ollama          # keeps downloaded models between restarts
+
+volumes:
+  ollama:
